@@ -9,14 +9,10 @@ use std::thread;
 use std::time::Duration;
 use uuid::Uuid;
 
-struct WorkerPool {
+struct ExpandSharedState {
     queue: SegQueue<TaskId>,
-
-    // Termination detection state
     is_done: AtomicBool,
     idle_workers: AtomicUsize,
-
-    // Standard library locking primitives used purely for thread sleeping
     sleep_lock: Mutex<()>,
     cvar: Condvar,
 }
@@ -41,27 +37,27 @@ impl Bdd {
         Bdd { nodes, node_table }
     }
 
-    pub(crate) fn generate_tasks(
+    pub(crate) fn expand(
         &mut self,
         a_id: NodeId,
         b_id: NodeId,
         total_workers: usize,
     ) -> DashMap<Variable, DashMap<TaskId, SuccessorResults>> {
-        let pool = Arc::new(WorkerPool {
-            queue: SegQueue::new(),
+        let shared_state = Arc::new(ExpandSharedState {
+            queue: SegQueue::new(), // TODO there is probably no need to have the queue in here since im using a lock free queue
             is_done: AtomicBool::new(false),
             idle_workers: AtomicUsize::new(0),
             sleep_lock: Mutex::new(()),
             cvar: Condvar::new(),
         });
-        pool.queue.push(TaskId(a_id, b_id));
+        shared_state.queue.push(TaskId(a_id, b_id));
         let generated_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>> = DashMap::new();
         generated_tasks.insert(Variable::TERMINAL_VARIABLE, DashMap::new());
 
         thread::scope(|s| {
             for _ in 0..total_workers {
                 s.spawn(|| {
-                    let pool = pool.clone();
+                    let pool = shared_state.clone();
                     loop {
                         if pool.is_done.load(Ordering::Acquire) {
                             break;
@@ -70,13 +66,14 @@ impl Bdd {
                         if let Some((a_id, b_id)) =
                             pool.queue.pop().map(|task_id| (task_id.0, task_id.1))
                         {
+                            let task_id = TaskId(a_id, b_id);
                             if a_id.is_terminal() && b_id.is_terminal() {
                                 // TODO terminals could be processed here already
                                 generated_tasks
                                     .get(&Variable::TERMINAL_VARIABLE)
                                     .expect("A Queue for terminals should be present")
                                     .insert(
-                                        TaskId(a_id, b_id),
+                                        task_id,
                                         SuccessorResults(TaskId(a_id, b_id), TaskId(a_id, b_id)),
                                     );
                                 continue;
@@ -103,7 +100,6 @@ impl Bdd {
 
                             let successor_results_id =
                                 SuccessorResults::new(low_task_id, high_task_id);
-                            let task_id = TaskId(a_id, b_id);
 
                             let inserted = if let Some(task_queue) = generated_tasks.get(&v) {
                                 task_queue.insert(task_id, successor_results_id).is_none()
@@ -121,7 +117,7 @@ impl Bdd {
 
                             pool.queue.push(TaskId(low_a, low_b));
                             pool.queue.push(TaskId(high_a, high_b));
-                            pool.cvar.notify_one();
+                            pool.cvar.notify_all();
 
                             continue;
                         }
@@ -162,7 +158,7 @@ impl Bdd {
         generated_tasks
     }
 
-    pub(crate) fn process_tasks(
+    pub(crate) fn reduce(
         &mut self,
         tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorResults)>)>,
         root_nodes: (NodeId, NodeId),
@@ -225,7 +221,7 @@ impl Bdd {
         pool.results
             .remove(&TaskId(root_nodes.0, root_nodes.1))
             .unwrap()
-            .1
+            .1 // TODO mozna nepotrebuju vytahovat root z results, protoze bych mel ID byt schopen vytvorit z jeho task id (a_id, b_id), ale mozna tento node nemusi ani existovat, kvuli pravidlum ROBDD
     }
 
     pub(crate) fn transform_tasks(
@@ -251,12 +247,12 @@ impl Bdd {
 
     pub fn apply(&mut self, total_workers: usize, a_id: NodeId, b_id: NodeId) -> (NodeId, Node) {
         // TODO preprocessing - zjistit vsechny promenne, abych si mohl nainicializovat vsechny queue
-        let tasks = self.generate_tasks(a_id, b_id, total_workers);
+        let tasks = self.expand(a_id, b_id, total_workers);
 
         // transform the no longer needed map into a queue
         let transformed_tasks = Self::transform_tasks(tasks);
 
-        let root_id = self.process_tasks(transformed_tasks, (a_id, b_id), total_workers);
+        let root_id = self.reduce(transformed_tasks, (a_id, b_id), total_workers);
         let root_node = self.nodes.get(&root_id).map(|r| *r.value()).unwrap();
 
         (root_id, root_node)
@@ -554,7 +550,7 @@ pub(crate) mod tests {
         // https://is.muni.cz/th/danz1/Thesis.pdf#page=20
         let (mut bdd, a_id, b_id) = make_thesis_example_bdds();
 
-        let task_set = generated_tasks_into_set(bdd.generate_tasks(a_id, b_id, 5));
+        let task_set = generated_tasks_into_set(bdd.expand(a_id, b_id, 5));
         let expected_results = BTreeSet::from([
             (NodeId::TERMINAL_0, NodeId::TERMINAL_0),
             (NodeId::TERMINAL_0, NodeId::TERMINAL_1),

@@ -40,7 +40,7 @@ fn criterion_benchmark(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("BDDs 1m");
     group.sample_size(10);
-    group.measurement_time(Duration::from_secs(120));
+    group.measurement_time(Duration::from_mins(4));
 
     println!();
     for ds in &dataset {

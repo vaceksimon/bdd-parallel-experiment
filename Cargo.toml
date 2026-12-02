@@ -34,3 +34,7 @@ harness = false
 [[bench]]
 name = "ten_million_benchmark"
 harness = false
+
+[[bench]]
+name = "adjusting_threads_benchmark"
+harness = false

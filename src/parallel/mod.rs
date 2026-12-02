@@ -8,7 +8,7 @@ mod comparison_tests;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Debug)]
 pub struct NodeId(pub(crate) Uuid);
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Debug)]
 pub struct Variable(pub(crate) u32);
 
 #[derive(Copy, Ord, PartialOrd, Eq, PartialEq, Hash, Clone, Debug)]

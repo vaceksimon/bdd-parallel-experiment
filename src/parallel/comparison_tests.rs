@@ -65,7 +65,7 @@ mod tests {
                 let (mut bdd_parallel, a_root_parallel, b_root_parallel) =
                     merge_load(&files[i], &files[j]);
                 let task_set: BTreeSet<(NodeId, NodeId)> = generated_tasks_into_set(
-                    bdd_parallel.generate_tasks(a_root_parallel, b_root_parallel, 5),
+                    bdd_parallel.expand(a_root_parallel, b_root_parallel, 5),
                 );
 
                 let (mut bdd_sequential, a_root_sequential, b_root_sequential) =
