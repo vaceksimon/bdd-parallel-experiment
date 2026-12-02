@@ -1,4 +1,4 @@
-use crate::parallel::{Bdd, NodeId, SuccessorResults, TaskId, Variable};
+use crate::parallel::{Bdd, NodeId, SuccessorTasks, TaskId, Variable};
 use crate::test_utils::load_util::load_biodivine_bdd;
 use biodivine_lib_bdd::{Bdd as BiodivineBdd, BddPointer as BiodivineNodeId};
 use dashmap::DashMap;
@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 pub(crate) fn generated_tasks_into_set(
-    generated_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>>,
+    generated_tasks: DashMap<Variable, DashMap<TaskId, SuccessorTasks>>,
 ) -> BTreeSet<(NodeId, NodeId)> {
     generated_tasks
         .iter()

@@ -21,7 +21,7 @@ pub struct Node {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TaskId(pub(crate) NodeId, pub(crate) NodeId);
 #[derive(Debug)]
-pub struct SuccessorResults(TaskId, TaskId);
+pub struct SuccessorTasks(TaskId, TaskId);
 
 #[derive(Debug)]
 pub struct Bdd {

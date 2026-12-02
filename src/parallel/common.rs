@@ -1,4 +1,4 @@
-use crate::parallel::{Bdd, Node, NodeId, SuccessorResults, TaskId, Variable};
+use crate::parallel::{Bdd, Node, NodeId, SuccessorTasks, TaskId, Variable};
 use std::fmt::Display;
 use uuid::{Uuid, uuid};
 
@@ -90,20 +90,20 @@ impl Display for TaskId {
     }
 }
 
-impl SuccessorResults {
+impl SuccessorTasks {
     pub fn new(a: TaskId, b: TaskId) -> Self {
         Self(a, b)
     }
 }
 
-impl Display for SuccessorResults {
+impl Display for SuccessorTasks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "({}, {})", self.0, self.1)
     }
 }
 
-impl From<SuccessorResults> for (TaskId, TaskId) {
-    fn from(value: SuccessorResults) -> Self {
+impl From<SuccessorTasks> for (TaskId, TaskId) {
+    fn from(value: SuccessorTasks) -> Self {
         (value.0, value.1)
     }
 }

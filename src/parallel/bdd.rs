@@ -1,4 +1,4 @@
-use crate::parallel::{Bdd, Node, NodeId, SuccessorResults, TaskId, Variable};
+use crate::parallel::{Bdd, Node, NodeId, SuccessorTasks, TaskId, Variable};
 use crossbeam_queue::SegQueue;
 use dashmap::DashMap;
 use std::cmp::min;
@@ -36,7 +36,7 @@ impl Bdd {
         a_id: NodeId,
         b_id: NodeId,
         total_workers: usize,
-    ) -> DashMap<Variable, DashMap<TaskId, SuccessorResults>> {
+    ) -> DashMap<Variable, DashMap<TaskId, SuccessorTasks>> {
         let termination_detector = Arc::new(ExpandTerminationDetection {
             is_done: AtomicBool::new(false),
             idle_workers: AtomicUsize::new(0),
@@ -45,7 +45,7 @@ impl Bdd {
         });
         let expand_tasks = SegQueue::new();
         expand_tasks.push(TaskId(a_id, b_id));
-        let reduction_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>> = DashMap::new();
+        let reduction_tasks: DashMap<Variable, DashMap<TaskId, SuccessorTasks>> = DashMap::new();
         reduction_tasks.insert(Variable::TERMINAL_VARIABLE, DashMap::new());
 
         thread::scope(|s| {
@@ -67,7 +67,7 @@ impl Bdd {
                                     .expect("A Queue for terminals should be present")
                                     .insert(
                                         task_id,
-                                        SuccessorResults(TaskId(a_id, b_id), TaskId(a_id, b_id)),
+                                        SuccessorTasks(TaskId(a_id, b_id), TaskId(a_id, b_id)),
                                     );
                                 continue;
                             }
@@ -91,16 +91,15 @@ impl Bdd {
                             let low_task_id = TaskId(low_a, low_b);
                             let high_task_id = TaskId(high_a, high_b);
 
-                            let successor_results_id =
-                                SuccessorResults::new(low_task_id, high_task_id);
+                            let successor_tasks = SuccessorTasks::new(low_task_id, high_task_id);
 
                             let inserted = if let Some(task_queue) = reduction_tasks.get(&v) {
-                                task_queue.insert(task_id, successor_results_id).is_none()
+                                task_queue.insert(task_id, successor_tasks).is_none()
                             } else {
                                 reduction_tasks
                                     .entry(v)
                                     .or_default()
-                                    .insert(task_id, successor_results_id)
+                                    .insert(task_id, successor_tasks)
                                     .is_none()
                             };
 
@@ -110,7 +109,7 @@ impl Bdd {
 
                             expand_tasks.push(TaskId(low_a, low_b));
                             expand_tasks.push(TaskId(high_a, high_b));
-                            termination_detector.cvar.notify_all();
+                            termination_detector.cvar.notify_one();
 
                             continue;
                         }
@@ -160,7 +159,7 @@ impl Bdd {
 
     pub(crate) fn reduce(
         &mut self,
-        tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorResults)>)>,
+        tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)>,
         root_nodes: (NodeId, NodeId),
         total_workers: usize,
     ) -> NodeId {
@@ -169,7 +168,7 @@ impl Bdd {
             thread::scope(|s| {
                 for _ in 0..total_workers {
                     s.spawn(|| {
-                        while let Some((task_id, successor_results)) = tasks_level.pop() {
+                        while let Some((task_id, successor_tasks)) = tasks_level.pop() {
                             let (a_id, b_id) = (task_id.0, task_id.1);
                             if a_id.is_terminal() && b_id.is_terminal() {
                                 if a_id.is_one() && b_id.is_one() {
@@ -180,19 +179,19 @@ impl Bdd {
                                 continue;
                             }
 
-                            let (low_result_id, high_result_id) = successor_results.into();
+                            let (low_task_id, high_task_id) = successor_tasks.into();
 
                             let h = results
-                                .get(&high_result_id)
+                                .get(&high_task_id)
                                 .map(|r| *r.value())
                                 .unwrap_or_else(|| {
-                                    panic!("Task {task_id} high_result {high_result_id} not found")
+                                    panic!("Task {task_id} high_result {high_task_id} not found")
                                 });
                             let l = results
-                                .get(&low_result_id)
+                                .get(&low_task_id)
                                 .map(|r| *r.value())
                                 .unwrap_or_else(|| {
-                                    panic!("Task {task_id} low_result {low_result_id} not found")
+                                    panic!("Task {task_id} low_result {low_task_id} not found")
                                 });
 
                             let c_node_id = if l != h {
@@ -215,18 +214,18 @@ impl Bdd {
     }
 
     pub(crate) fn transform_tasks(
-        generated_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>>,
-    ) -> SegQueue<(Variable, SegQueue<(TaskId, SuccessorResults)>)> {
+        tasks: DashMap<Variable, DashMap<TaskId, SuccessorTasks>>,
+    ) -> SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)> {
         let mut variables = BTreeSet::new();
-        generated_tasks.iter().for_each(|item| {
+        tasks.iter().for_each(|item| {
             variables.insert(*item.key());
         });
 
-        let transformed_tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorResults)>)> =
+        let transformed_tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)> =
             SegQueue::new();
         for var in variables.into_iter().rev() {
             let task_queue = SegQueue::new();
-            let (_, tasks) = generated_tasks.remove(&var).unwrap();
+            let (_, tasks) = tasks.remove(&var).unwrap();
             for (task_id, successor_results) in tasks {
                 task_queue.push((task_id, successor_results));
             }
