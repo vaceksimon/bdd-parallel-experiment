@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
-use uuid::Uuid;
 
 struct ExpandTerminationDetection {
     is_done: AtomicBool,
@@ -195,7 +194,7 @@ impl Bdd {
                                 });
 
                             let c_node_id = if l != h {
-                                self.ensure_node(variable, l, h, task_id)
+                                self.ensure_node(variable, l, h)
                             } else {
                                 l
                             };
@@ -252,7 +251,6 @@ impl Bdd {
         variable: Variable,
         low_child: NodeId,
         high_child: NodeId,
-        task_id: TaskId,
     ) -> NodeId {
         let needle = Node::new(variable, low_child, high_child);
 
@@ -260,7 +258,7 @@ impl Bdd {
             .get(&needle)
             .map(|r| *r.value())
             .unwrap_or_else(|| {
-                let node_id = NodeId::new(task_id.0, task_id.1);
+                let node_id = NodeId::new();
                 self.nodes.insert(node_id, needle);
                 self.node_table.insert(needle, node_id);
                 node_id
@@ -306,12 +304,7 @@ impl Bdd {
 
         let low = Self::merge_node(self, other, node.low_child, id_map);
         let high = Self::merge_node(self, other, node.high_child, id_map);
-        let new_id = self.ensure_node(
-            node.variable,
-            low,
-            high,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let new_id = self.ensure_node(node.variable, low, high);
         id_map.insert(id, new_id);
         new_id
     }
@@ -343,12 +336,7 @@ impl Bdd {
         let node = source.nodes.get(&id).unwrap();
         let low = Self::extract_node(extracted, source, node.low_child, id_map);
         let high = Self::extract_node(extracted, source, node.high_child, id_map);
-        let new_id = extracted.ensure_node(
-            node.variable,
-            low,
-            high,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let new_id = extracted.ensure_node(node.variable, low, high);
         id_map.insert(id, new_id);
         new_id
     }
@@ -410,18 +398,8 @@ pub(crate) mod tests {
         let mut bdd = Bdd::new();
         let total_workers = 2;
 
-        let a_id = bdd.ensure_node(
-            Variable(1),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let b_id = bdd.ensure_node(
-            Variable(2),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let a_id = bdd.ensure_node(Variable(1), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
+        let b_id = bdd.ensure_node(Variable(2), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
         let (tt_id, _) = (NodeId::TERMINAL_1, Node::one());
         let (ff_id, ff) = (NodeId::TERMINAL_0, Node::zero());
 
@@ -585,50 +563,15 @@ pub(crate) mod tests {
     #[test]
     fn merge_remaps_ids_and_deduplicates_nodes() {
         let mut bdd_a = Bdd::new();
-        let a4_id = bdd_a.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let a3_id = bdd_a.ensure_node(
-            Variable(2),
-            NodeId::TERMINAL_1,
-            a4_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let a2_id = bdd_a.ensure_node(
-            Variable(2),
-            NodeId::TERMINAL_0,
-            a4_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        bdd_a.ensure_node(
-            Variable(1),
-            a2_id,
-            a3_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let a4_id = bdd_a.ensure_node(Variable(3), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
+        let a3_id = bdd_a.ensure_node(Variable(2), NodeId::TERMINAL_1, a4_id);
+        let a2_id = bdd_a.ensure_node(Variable(2), NodeId::TERMINAL_0, a4_id);
+        bdd_a.ensure_node(Variable(1), a2_id, a3_id);
 
         let bdd_b = Bdd::new();
-        let b3_id = bdd_b.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_1,
-            NodeId::TERMINAL_0,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let b2_id = bdd_b.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let b1_id = bdd_b.ensure_node(
-            Variable(2),
-            b2_id,
-            b3_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let b3_id = bdd_b.ensure_node(Variable(3), NodeId::TERMINAL_1, NodeId::TERMINAL_0);
+        let b2_id = bdd_b.ensure_node(Variable(3), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
+        let b1_id = bdd_b.ensure_node(Variable(2), b2_id, b3_id);
 
         let nodes_before = bdd_a.nodes.len();
         let id_map = bdd_a.merge(&bdd_b);
@@ -707,50 +650,15 @@ pub(crate) mod tests {
         let (_, expected) = bdd_ab.apply(total_workers, a_root_id, b_root_id);
 
         let mut bdd_a = Bdd::new();
-        let a4_id = bdd_a.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let a3_id = bdd_a.ensure_node(
-            Variable(2),
-            NodeId::TERMINAL_1,
-            a4_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let a2_id = bdd_a.ensure_node(
-            Variable(2),
-            NodeId::TERMINAL_0,
-            a4_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let a1_id = bdd_a.ensure_node(
-            Variable(1),
-            a2_id,
-            a3_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let a4_id = bdd_a.ensure_node(Variable(3), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
+        let a3_id = bdd_a.ensure_node(Variable(2), NodeId::TERMINAL_1, a4_id);
+        let a2_id = bdd_a.ensure_node(Variable(2), NodeId::TERMINAL_0, a4_id);
+        let a1_id = bdd_a.ensure_node(Variable(1), a2_id, a3_id);
 
         let bdd_b = Bdd::new();
-        let b3_id = bdd_b.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_1,
-            NodeId::TERMINAL_0,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let b2_id = bdd_b.ensure_node(
-            Variable(3),
-            NodeId::TERMINAL_0,
-            NodeId::TERMINAL_1,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
-        let b1_id = bdd_b.ensure_node(
-            Variable(2),
-            b2_id,
-            b3_id,
-            TaskId(NodeId(Uuid::now_v7()), NodeId(Uuid::now_v7())),
-        );
+        let b3_id = bdd_b.ensure_node(Variable(3), NodeId::TERMINAL_1, NodeId::TERMINAL_0);
+        let b2_id = bdd_b.ensure_node(Variable(3), NodeId::TERMINAL_0, NodeId::TERMINAL_1);
+        let b1_id = bdd_b.ensure_node(Variable(2), b2_id, b3_id);
 
         let id_map = bdd_a.merge(&bdd_b);
         let (_, actual) = bdd_a.apply(total_workers, a1_id, id_map[&b1_id]);

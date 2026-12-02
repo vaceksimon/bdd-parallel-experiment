@@ -16,14 +16,11 @@ impl Variable {
 }
 
 impl NodeId {
-    pub const TERMINAL_0: Self = NodeId(uuid!("f56f7e63-aa4f-590f-90d6-bc9c11beb92d"));
-    pub const TERMINAL_1: Self = NodeId(uuid!("957cf0cd-0ea4-5a8e-b9da-b04d52ea19b7"));
+    pub const TERMINAL_0: Self = NodeId(uuid!("00000000-0000-0000-0000-000000000000"));
+    pub const TERMINAL_1: Self = NodeId(uuid!("00000000-0000-0000-0000-000000000001"));
 
-    pub fn new(x: NodeId, y: NodeId) -> Self {
-        let mut combined_bytes = [0u8; 32];
-        combined_bytes[..16].copy_from_slice(x.0.as_bytes());
-        combined_bytes[16..].copy_from_slice(y.0.as_bytes());
-        Self(Uuid::new_v5(&Uuid::NAMESPACE_DNS, &combined_bytes))
+    pub fn new() -> Self {
+        Self(Uuid::now_v7())
     }
 
     pub fn is_terminal(&self) -> bool {
@@ -43,6 +40,12 @@ impl NodeId {
         let s = self.0.to_string();
         let value = &s[s.len() - 12..];
         value.to_string()
+    }
+}
+
+impl Default for NodeId {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -122,21 +125,5 @@ mod tests {
 
         let random = NodeId(uuid!("99c3282d-3297-5c9c-bb99-f25529d406ad"));
         assert_eq!("f25529d406ad", random.shorten());
-    }
-
-    #[test]
-    fn test_terminal_0_matches_runtime_computation() {
-        let zero_uuid = uuid!("00000000-0000-0000-0000-000000000000");
-
-        let zero_node_id = NodeId::new(NodeId(zero_uuid), NodeId(zero_uuid));
-        assert_eq!(NodeId::TERMINAL_0, zero_node_id);
-    }
-
-    #[test]
-    fn test_terminal_1_matches_runtime_computation() {
-        let one_uuid = uuid!("00000000-0000-0000-0000-000000000001");
-
-        let one_node_id = NodeId::new(NodeId(one_uuid), NodeId(one_uuid));
-        assert_eq!(NodeId::TERMINAL_1, one_node_id);
     }
 }
