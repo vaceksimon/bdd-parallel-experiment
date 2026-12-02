@@ -9,17 +9,11 @@ use std::thread;
 use std::time::Duration;
 use uuid::Uuid;
 
-struct ExpandSharedState {
-    queue: SegQueue<TaskId>,
+struct ExpandTerminationDetection {
     is_done: AtomicBool,
     idle_workers: AtomicUsize,
     sleep_lock: Mutex<()>,
     cvar: Condvar,
-}
-
-struct ProcessingState {
-    tasks: SegQueue<(TaskId, SuccessorResults)>,
-    results: DashMap<TaskId, NodeId>,
 }
 
 impl Bdd {
@@ -43,33 +37,32 @@ impl Bdd {
         b_id: NodeId,
         total_workers: usize,
     ) -> DashMap<Variable, DashMap<TaskId, SuccessorResults>> {
-        let shared_state = Arc::new(ExpandSharedState {
-            queue: SegQueue::new(), // TODO there is probably no need to have the queue in here since im using a lock free queue
+        let termination_detector = Arc::new(ExpandTerminationDetection {
             is_done: AtomicBool::new(false),
             idle_workers: AtomicUsize::new(0),
             sleep_lock: Mutex::new(()),
             cvar: Condvar::new(),
         });
-        shared_state.queue.push(TaskId(a_id, b_id));
-        let generated_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>> = DashMap::new();
-        generated_tasks.insert(Variable::TERMINAL_VARIABLE, DashMap::new());
+        let expand_tasks = SegQueue::new();
+        expand_tasks.push(TaskId(a_id, b_id));
+        let reduction_tasks: DashMap<Variable, DashMap<TaskId, SuccessorResults>> = DashMap::new();
+        reduction_tasks.insert(Variable::TERMINAL_VARIABLE, DashMap::new());
 
         thread::scope(|s| {
             for _ in 0..total_workers {
                 s.spawn(|| {
-                    let pool = shared_state.clone();
+                    let termination_detector = termination_detector.clone();
                     loop {
-                        if pool.is_done.load(Ordering::Acquire) {
+                        if termination_detector.is_done.load(Ordering::Acquire) {
                             break;
                         }
 
                         if let Some((a_id, b_id)) =
-                            pool.queue.pop().map(|task_id| (task_id.0, task_id.1))
+                            expand_tasks.pop().map(|task_id| (task_id.0, task_id.1))
                         {
                             let task_id = TaskId(a_id, b_id);
                             if a_id.is_terminal() && b_id.is_terminal() {
-                                // TODO terminals could be processed here already
-                                generated_tasks
+                                reduction_tasks
                                     .get(&Variable::TERMINAL_VARIABLE)
                                     .expect("A Queue for terminals should be present")
                                     .insert(
@@ -101,10 +94,10 @@ impl Bdd {
                             let successor_results_id =
                                 SuccessorResults::new(low_task_id, high_task_id);
 
-                            let inserted = if let Some(task_queue) = generated_tasks.get(&v) {
+                            let inserted = if let Some(task_queue) = reduction_tasks.get(&v) {
                                 task_queue.insert(task_id, successor_results_id).is_none()
                             } else {
-                                generated_tasks
+                                reduction_tasks
                                     .entry(v)
                                     .or_default()
                                     .insert(task_id, successor_results_id)
@@ -115,29 +108,34 @@ impl Bdd {
                                 continue;
                             }
 
-                            pool.queue.push(TaskId(low_a, low_b));
-                            pool.queue.push(TaskId(high_a, high_b));
-                            pool.cvar.notify_all();
+                            expand_tasks.push(TaskId(low_a, low_b));
+                            expand_tasks.push(TaskId(high_a, high_b));
+                            termination_detector.cvar.notify_all();
 
                             continue;
                         }
 
-                        let idle_workers = pool.idle_workers.fetch_add(1, Ordering::SeqCst) + 1;
+                        let idle_workers = termination_detector
+                            .idle_workers
+                            .fetch_add(1, Ordering::SeqCst)
+                            + 1;
                         if idle_workers == total_workers {
-                            pool.is_done.store(true, Ordering::Release);
-                            pool.cvar.notify_all();
+                            termination_detector.is_done.store(true, Ordering::Release);
+                            termination_detector.cvar.notify_all();
                             break;
                         }
 
                         // --- 4. SLEEP AND WAIT ---
-                        let mut guard = pool.sleep_lock.lock().unwrap();
+                        let mut guard = termination_detector.sleep_lock.lock().unwrap();
 
                         // We sleep while the system is NOT done, and the queue is still empty
-                        while !pool.is_done.load(Ordering::Acquire) && pool.queue.is_empty() {
+                        while !termination_detector.is_done.load(Ordering::Acquire)
+                            && expand_tasks.is_empty()
+                        {
                             // We use `wait_timeout` to periodically wake up.
                             // This is crucial when mixing Lock-Free Queues with Mutex-based Condvars to
                             // prevent "missed notification" race conditions.
-                            let (new_guard, result) = pool
+                            let (new_guard, result) = termination_detector
                                 .cvar
                                 .wait_timeout(guard, Duration::from_millis(10)) // todo change as needed
                                 .unwrap();
@@ -149,13 +147,15 @@ impl Bdd {
                             }
                         }
                         drop(guard); // Explicitly drop the lock before transitioning states
-                        pool.idle_workers.fetch_sub(1, Ordering::SeqCst);
+                        termination_detector
+                            .idle_workers
+                            .fetch_sub(1, Ordering::SeqCst);
                     }
                 });
             }
         });
 
-        generated_tasks
+        reduction_tasks
     }
 
     pub(crate) fn reduce(
@@ -164,41 +164,31 @@ impl Bdd {
         root_nodes: (NodeId, NodeId),
         total_workers: usize,
     ) -> NodeId {
-        let mut pool = Arc::new(ProcessingState {
-            tasks: SegQueue::new(),
-            results: DashMap::new(),
-        });
-
-        while let Some((variable, queue)) = tasks.pop() {
-            Arc::get_mut(&mut pool).unwrap().tasks = queue;
-
+        let results = DashMap::new();
+        while let Some((variable, tasks_level)) = tasks.pop() {
             thread::scope(|s| {
                 for _ in 0..total_workers {
                     s.spawn(|| {
-                        let pool = pool.clone();
-
-                        while let Some((task_id, successor_results)) = pool.tasks.pop() {
+                        while let Some((task_id, successor_results)) = tasks_level.pop() {
                             let (a_id, b_id) = (task_id.0, task_id.1);
                             if a_id.is_terminal() && b_id.is_terminal() {
                                 if a_id.is_one() && b_id.is_one() {
-                                    pool.results.insert(task_id, NodeId::TERMINAL_1);
+                                    results.insert(task_id, NodeId::TERMINAL_1);
                                 } else {
-                                    pool.results.insert(task_id, NodeId::TERMINAL_0);
+                                    results.insert(task_id, NodeId::TERMINAL_0);
                                 }
                                 continue;
                             }
 
                             let (low_result_id, high_result_id) = successor_results.into();
 
-                            let h = pool
-                                .results
+                            let h = results
                                 .get(&high_result_id)
                                 .map(|r| *r.value())
                                 .unwrap_or_else(|| {
                                     panic!("Task {task_id} high_result {high_result_id} not found")
                                 });
-                            let l = pool
-                                .results
+                            let l = results
                                 .get(&low_result_id)
                                 .map(|r| *r.value())
                                 .unwrap_or_else(|| {
@@ -211,14 +201,14 @@ impl Bdd {
                                 l
                             };
 
-                            pool.results.insert(task_id, c_node_id);
+                            results.insert(task_id, c_node_id);
                         }
                     });
                 }
             });
         }
 
-        pool.results
+        results
             .remove(&TaskId(root_nodes.0, root_nodes.1))
             .unwrap()
             .1 // TODO mozna nepotrebuju vytahovat root z results, protoze bych mel ID byt schopen vytvorit z jeho task id (a_id, b_id), ale mozna tento node nemusi ani existovat, kvuli pravidlum ROBDD
