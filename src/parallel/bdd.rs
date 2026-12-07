@@ -71,7 +71,7 @@ impl Bdd {
                                 continue;
                             }
 
-                            let a = self.nodes.get(&a_id).unwrap();
+                            let a = self.nodes.get(&a_id).unwrap(); // TODO Add a function to retrieve nodes and avoid direct `nodes` access
                             let b = self.nodes.get(&b_id).unwrap();
                             let v = min(a.variable, b.variable);
 
@@ -209,7 +209,7 @@ impl Bdd {
         results
             .remove(&TaskId(root_nodes.0, root_nodes.1))
             .unwrap()
-            .1 // TODO mozna nepotrebuju vytahovat root z results, protoze bych mel ID byt schopen vytvorit z jeho task id (a_id, b_id), ale mozna tento node nemusi ani existovat, kvuli pravidlum ROBDD
+            .1
     }
 
     pub(crate) fn transform_tasks(
@@ -513,8 +513,6 @@ pub(crate) mod tests {
 
     #[test]
     fn generating_tasks_thesis_example() {
-        // Two BDDs taken from Lukas Urban's Thesis
-        // https://is.muni.cz/th/danz1/Thesis.pdf#page=20
         let (mut bdd, a_id, b_id) = make_thesis_example_bdds();
 
         let task_set = generated_tasks_into_set(bdd.expand(a_id, b_id, 5));

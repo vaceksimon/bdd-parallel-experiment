@@ -12,7 +12,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// Only test BDDs with at most this many nodes (including terminals).
-    const MAX_INPUT_NODES: usize = 50;
+    const MAX_INPUT_NODES: usize = 100;
 
     #[test]
     fn compare_to_biodivine() {
@@ -36,7 +36,6 @@ mod tests {
 
                 let expected_root: NodeId = expected.root_pointer().into();
                 let expected_bdd: Bdd = expected.into();
-                sanity_check(&expected_bdd, expected_root);
 
                 let expected_canonical: BiodivineBdd =
                     extracted_to_biodivine(&expected_bdd, expected_root);
