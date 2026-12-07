@@ -11,21 +11,20 @@ pub struct NodeId(pub(crate) Uuid);
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Debug)]
 pub struct Variable(pub(crate) u32);
 
-#[derive(Copy, Ord, PartialOrd, Eq, PartialEq, Hash, Clone, Debug)]
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialOrd, PartialEq, Debug)]
 pub struct Node {
     pub(crate) variable: Variable,
     pub(crate) low_child: NodeId,
     pub(crate) high_child: NodeId,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Eq, Hash, PartialEq, Debug)]
 pub struct TaskId(pub(crate) NodeId, pub(crate) NodeId);
 #[derive(Debug)]
 pub struct SuccessorTasks(TaskId, TaskId);
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Bdd {
     pub nodes: DashMap<NodeId, Node>,
-    // existing
     pub node_table: DashMap<Node, NodeId>,
 }

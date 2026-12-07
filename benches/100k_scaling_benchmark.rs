@@ -44,15 +44,16 @@ fn criterion_benchmark(c: &mut Criterion) {
 
     println!();
     for ds in &dataset {
-        let (mut bdd_actual, a_root, b_root) = load_bdds(ds);
+        let (bdd_loaded, a_root, b_root) = load_bdds(ds);
 
         println!("{ds}");
         for workers in 1usize..=8usize {
+            let mut bdd = bdd_loaded.clone();
             group.bench_with_input(
                 BenchmarkId::new(ds.size_str(), workers),
                 &workers,
                 |b, &workers| {
-                    b.iter(|| bdd_actual.apply(workers, a_root, b_root));
+                    b.iter(|| bdd.apply(workers, a_root, b_root));
                 },
             );
             println!();
