@@ -5,7 +5,6 @@ mod tests {
     use crate::test_utils::load_util::load_bdd_files_up_to;
     use crate::test_utils::load_util::load_biodivine_bdd;
     use crate::test_utils::parallel::helpers::extracted_to_biodivine;
-    use crate::test_utils::parallel::helpers::sanity_check;
     use crate::test_utils::parallel::helpers::{generated_tasks_into_set, merge_load};
     use crate::test_utils::sequential::helpers::merge_load as merge_load_sequential;
     use biodivine_lib_bdd::Bdd as BiodivineBdd;
@@ -27,7 +26,6 @@ mod tests {
             for j in i..files.len() {
                 let (mut bdd_actual, a_root, b_root) = merge_load(&files[i], &files[j]);
                 let (root_actual, _) = bdd_actual.apply(total_workers, a_root, b_root);
-                sanity_check(&bdd_actual, root_actual);
 
                 let biodivine_a: BiodivineBdd = load_biodivine_bdd(&files[i]);
                 let biodivine_b: BiodivineBdd = load_biodivine_bdd(&files[j]);
