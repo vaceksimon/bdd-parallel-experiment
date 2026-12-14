@@ -30,7 +30,3 @@ harness = false
 [[bench]]
 name = "1m_scaling_benchmark"
 harness = false
-
-[[bench]]
-name = "ten_million_benchmark"
-harness = false
