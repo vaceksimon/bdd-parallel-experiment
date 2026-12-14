@@ -241,15 +241,11 @@ impl Bdd {
     ) -> NodeId {
         let needle = Node::new(variable, low_child, high_child);
 
-        self.node_table
-            .get(&needle)
-            .map(|r| *r.value())
-            .unwrap_or_else(|| {
-                let node_id = NodeId::new();
-                self.nodes.insert(node_id, needle);
-                self.node_table.insert(needle, node_id);
-                node_id
-            })
+        *self.node_table.entry(needle).or_insert_with(|| {
+            let node_id = NodeId::new();
+            self.nodes.insert(node_id, needle);
+            node_id
+        })
     }
 
     /// Merge all nodes from `other` into this BDD's storage.
