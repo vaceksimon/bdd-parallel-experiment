@@ -36,7 +36,7 @@ impl Bdd {
         b_id: NodeId,
         total_workers: usize,
     ) -> DashMap<Variable, DashMap<TaskId, SuccessorTasks>> {
-        let termination_detector = Arc::new(ExpandTerminationDetection {
+        let terminate = Arc::new(ExpandTerminationDetection {
             is_done: AtomicBool::new(false),
             idle_workers: AtomicUsize::new(0),
             sleep_lock: Mutex::new(()),
@@ -50,9 +50,9 @@ impl Bdd {
         thread::scope(|s| {
             for _ in 0..total_workers {
                 s.spawn(|| {
-                    let termination_detector = termination_detector.clone();
+                    let terminate = terminate.clone();
                     loop {
-                        if termination_detector.is_done.load(Ordering::Acquire) {
+                        if terminate.is_done.load(Ordering::Acquire) {
                             break;
                         }
 
@@ -108,46 +108,34 @@ impl Bdd {
 
                             expand_tasks.push(TaskId(low_a, low_b));
                             expand_tasks.push(TaskId(high_a, high_b));
-                            termination_detector.cvar.notify_one();
+                            terminate.cvar.notify_one();
 
                             continue;
                         }
 
-                        let idle_workers = termination_detector
-                            .idle_workers
-                            .fetch_add(1, Ordering::SeqCst)
-                            + 1;
+                        let idle_workers =
+                            terminate.idle_workers.fetch_add(1, Ordering::SeqCst) + 1;
                         if idle_workers == total_workers {
-                            termination_detector.is_done.store(true, Ordering::Release);
-                            termination_detector.cvar.notify_all();
+                            terminate.is_done.store(true, Ordering::Release);
+                            terminate.cvar.notify_all();
                             break;
                         }
-
-                        // --- 4. SLEEP AND WAIT ---
-                        let mut guard = termination_detector.sleep_lock.lock().unwrap();
-
-                        // We sleep while the system is NOT done, and the queue is still empty
-                        while !termination_detector.is_done.load(Ordering::Acquire)
-                            && expand_tasks.is_empty()
+                        let mut guard = terminate.sleep_lock.lock().unwrap();
+                        while !terminate.is_done.load(Ordering::Acquire) && expand_tasks.is_empty()
                         {
-                            // We use `wait_timeout` to periodically wake up.
-                            // This is crucial when mixing Lock-Free Queues with Mutex-based Condvars to
-                            // prevent "missed notification" race conditions.
-                            let (new_guard, result) = termination_detector
+                            let (new_guard, result) = terminate
                                 .cvar
                                 .wait_timeout(guard, Duration::from_millis(10))
                                 .unwrap();
 
-                            guard = new_guard; // Reassign the lock guard
+                            guard = new_guard;
 
                             if result.timed_out() {
-                                break; // Loop around, drop the lock, and re-check the queue
+                                break;
                             }
                         }
-                        drop(guard); // Explicitly drop the lock before transitioning states
-                        termination_detector
-                            .idle_workers
-                            .fetch_sub(1, Ordering::SeqCst);
+                        drop(guard);
+                        terminate.idle_workers.fetch_sub(1, Ordering::SeqCst);
                     }
                 });
             }
