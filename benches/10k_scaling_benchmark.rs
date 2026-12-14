@@ -24,12 +24,6 @@ fn criterion_benchmark(c: &mut Criterion) {
             result_size: 727,
             cudd_elapsed: 4961,
         },
-        // BenchDataset { // TODO could be used elsewhere since this one breaks the scale, i.e. is too quick
-        //     bdd_a: 17539,
-        //     bdd_b: 14691,
-        //     result_size: 3693,
-        //     cudd_elapsed: 2102,
-        // },
         BenchDataset {
             bdd_a: 28831,
             bdd_b: 11506,

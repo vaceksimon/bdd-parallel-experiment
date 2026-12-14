@@ -30,12 +30,6 @@ fn criterion_benchmark(c: &mut Criterion) {
             result_size: 1,
             cudd_elapsed: 215714,
         },
-        // BenchDataset { // TODO could be used elsewhere since this one breaks the scale, i.e. takes too long
-        //     bdd_a: 3037325,
-        //     bdd_b: 2488493,
-        //     result_size: 444041,
-        //     cudd_elapsed: 800007,
-        // },
     ];
 
     let mut group = c.benchmark_group("BDDs 1m");

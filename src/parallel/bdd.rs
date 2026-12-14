@@ -135,7 +135,7 @@ impl Bdd {
                             // prevent "missed notification" race conditions.
                             let (new_guard, result) = termination_detector
                                 .cvar
-                                .wait_timeout(guard, Duration::from_millis(10)) // todo change as needed
+                                .wait_timeout(guard, Duration::from_millis(10))
                                 .unwrap();
 
                             guard = new_guard; // Reassign the lock guard
@@ -234,7 +234,6 @@ impl Bdd {
     }
 
     pub fn apply(&mut self, total_workers: usize, a_id: NodeId, b_id: NodeId) -> (NodeId, Node) {
-        // TODO preprocessing - zjistit vsechny promenne, abych si mohl nainicializovat vsechny queue
         let tasks = self.expand(a_id, b_id, total_workers);
 
         // transform the no longer needed map into a queue
