@@ -1,10 +1,11 @@
 use dashmap::DashMap;
 use uuid::Uuid;
 
-pub mod bdd;
+pub mod apply;
 pub mod common;
 #[cfg(any(test, feature = "test-utils"))]
 mod comparison_tests;
+pub mod graph;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Debug)]
 pub struct NodeId(pub(crate) Uuid);
