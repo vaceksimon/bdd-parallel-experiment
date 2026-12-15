@@ -1,3 +1,4 @@
+use crossbeam_queue::SegQueue;
 use dashmap::DashMap;
 use uuid::Uuid;
 
@@ -29,3 +30,6 @@ pub struct Bdd {
     pub(crate) nodes: DashMap<NodeId, Node>,
     pub(crate) node_table: DashMap<Node, NodeId>,
 }
+
+pub(crate) type GeneratedReductionTasks = DashMap<Variable, DashMap<TaskId, SuccessorTasks>>;
+pub(crate) type ReductionTasks = SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)>;

@@ -1,4 +1,6 @@
-use crate::parallel::{Bdd, Node, NodeId, SuccessorTasks, TaskId, Variable};
+use crate::parallel::{
+    Bdd, GeneratedReductionTasks, Node, NodeId, ReductionTasks, SuccessorTasks, TaskId, Variable,
+};
 use crossbeam_queue::SegQueue;
 use dashmap::DashMap;
 use std::cmp::min;
@@ -21,16 +23,16 @@ impl Bdd {
         a_id: NodeId,
         b_id: NodeId,
         total_workers: usize,
-    ) -> DashMap<Variable, DashMap<TaskId, SuccessorTasks>> {
+    ) -> GeneratedReductionTasks {
         let terminate = Arc::new(ExpandTerminationDetection {
             is_done: AtomicBool::new(false),
             idle_workers: AtomicUsize::new(0),
             sleep_lock: Mutex::new(()),
             cvar: Condvar::new(),
         });
-        let expand_tasks = SegQueue::new();
+        let expand_tasks: SegQueue<TaskId> = SegQueue::new();
         expand_tasks.push(TaskId(a_id, b_id));
-        let reduction_tasks: DashMap<Variable, DashMap<TaskId, SuccessorTasks>> = DashMap::new();
+        let reduction_tasks: GeneratedReductionTasks = GeneratedReductionTasks::new();
         reduction_tasks.insert(Variable::TERMINAL_VARIABLE, DashMap::new());
 
         thread::scope(|s| {
@@ -132,7 +134,7 @@ impl Bdd {
 
     pub(crate) fn reduce(
         &mut self,
-        tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)>,
+        tasks: ReductionTasks,
         root_nodes: (NodeId, NodeId),
         total_workers: usize,
     ) -> NodeId {
@@ -186,16 +188,13 @@ impl Bdd {
             .1
     }
 
-    pub(crate) fn transform_tasks(
-        tasks: DashMap<Variable, DashMap<TaskId, SuccessorTasks>>,
-    ) -> SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)> {
+    pub(crate) fn transform_tasks(tasks: GeneratedReductionTasks) -> ReductionTasks {
         let mut variables = BTreeSet::new();
         tasks.iter().for_each(|item| {
             variables.insert(*item.key());
         });
 
-        let transformed_tasks: SegQueue<(Variable, SegQueue<(TaskId, SuccessorTasks)>)> =
-            SegQueue::new();
+        let transformed_tasks: ReductionTasks = ReductionTasks::new();
         for var in variables.into_iter().rev() {
             let task_queue = SegQueue::new();
             let (_, tasks) = tasks.remove(&var).unwrap();
