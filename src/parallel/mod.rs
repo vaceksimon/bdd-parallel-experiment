@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 pub mod apply;
 pub mod common;
-#[cfg(any(test, feature = "test-utils"))]
+#[cfg(test)]
 mod comparison_tests;
 pub mod graph;
 

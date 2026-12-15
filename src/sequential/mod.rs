@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 pub mod apply;
 pub mod common;
 /// These are larger "integration tests" that
-#[cfg(any(test, feature = "test-utils"))]
+#[cfg(test)]
 pub(crate) mod comparison_tests;
 pub mod graph;
 
