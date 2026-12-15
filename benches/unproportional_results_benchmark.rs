@@ -7,12 +7,6 @@ use std::time::Duration;
 fn criterion_benchmark(c: &mut Criterion) {
     let dataset = [
         BenchDataset {
-            bdd_a: 7645,
-            bdd_b: 3260,
-            result_size: 17372,
-            cudd_elapsed: 4110,
-        },
-        BenchDataset {
             bdd_a: 5535,
             bdd_b: 4877,
             result_size: 278113,
@@ -34,7 +28,7 @@ fn criterion_benchmark(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("BDDs unproportional");
     group.sample_size(20);
-    group.measurement_time(Duration::from_mins(20));
+    group.measurement_time(Duration::from_mins(7));
 
     println!();
     for ds in &dataset {

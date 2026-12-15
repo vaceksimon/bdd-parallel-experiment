@@ -29,5 +29,5 @@ name = "1m_scaling_benchmark"
 harness = false
 
 [[bench]]
-name = "unproportianal_results_benchmark"
+name = "unproportional_results_benchmark"
 harness = false
