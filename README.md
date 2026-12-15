@@ -13,6 +13,7 @@ implementation. Performance is measured with Criterion benchmarks.
 │   ├── parallel/     Multi-threaded BFS BDD implementation
 │   └── test_utils/   Helpers for tests and benchmarks
 ├── benches/          Criterion benchmarks
+├── bench-results/    Saved benchmark outputs discussed in the thesis
 └── test-data/        Sample BDD input files
 ```
 
@@ -81,3 +82,6 @@ cargo bench --bench unproportional_results_benchmark -- --verbose
 Criterion writes results to stdout and also plots them under `target/criterion`. Browse all benchmarks
 from `target/criterion/report/index.html`, or an individual one from
 `target/criterion/<benchmark-name>/report/index.html`.
+
+The `bench-results/` directory holds the outputs of all measurements discussed in the text of the
+thesis.
