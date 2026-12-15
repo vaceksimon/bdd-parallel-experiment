@@ -11,7 +11,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// Only test BDDs with at most this many nodes (including terminals).
-    const MAX_INPUT_NODES: usize = 100;
+    const MAX_INPUT_NODES: usize = 1000;
 
     #[test]
     fn compare_to_biodivine() {

@@ -9,7 +9,7 @@ mod tests {
     use biodivine_lib_bdd::Bdd as BiodivineBdd;
 
     /// Only test BDDs with at most this many nodes (including terminals).
-    const MAX_INPUT_NODES: usize = 100;
+    const MAX_INPUT_NODES: usize = 1000;
 
     #[test]
     fn recursive_and_iterative_apply_agree_on_all_bdd_pairs() {
