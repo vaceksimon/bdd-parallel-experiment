@@ -35,8 +35,6 @@ pub struct Node {
 
 pub struct Bdd {
     pub(crate) nodes: Vec<Node>,
-    // existing
     pub(crate) node_table: HashMap<Node, NodeId>,
-    // finished
     pub(crate) task_cache: HashMap<(NodeId, NodeId), NodeId>,
 }

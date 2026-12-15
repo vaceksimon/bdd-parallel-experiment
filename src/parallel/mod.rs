@@ -26,6 +26,6 @@ pub struct SuccessorTasks(TaskId, TaskId);
 
 #[derive(Clone, Debug)]
 pub struct Bdd {
-    pub nodes: DashMap<NodeId, Node>,
-    pub node_table: DashMap<Node, NodeId>,
+    pub(crate) nodes: DashMap<NodeId, Node>,
+    pub(crate) node_table: DashMap<Node, NodeId>,
 }
