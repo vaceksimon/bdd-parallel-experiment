@@ -22,28 +22,6 @@ pub(crate) fn generated_tasks_into_set(
         .collect()
 }
 
-/// Walks through the BDD and checks that all referenced nodes actually exist
-pub(crate) fn sanity_check(bdd: &Bdd, root: NodeId) {
-    let mut stack = Vec::with_capacity(bdd.nodes.len());
-    stack.push(root);
-
-    while let Some(node_id) = stack.pop() {
-        let node = *bdd
-            .nodes
-            .get(&node_id)
-            .unwrap_or_else(|| panic!("Sanity check failed for node id {}", node_id))
-            .value();
-        let high_child = node.high_child;
-        if !high_child.is_terminal() {
-            stack.push(high_child);
-        }
-        let low_child = node.low_child;
-        if !low_child.is_terminal() {
-            stack.push(low_child);
-        }
-    }
-}
-
 /// Load a test file and convert it to our `Bdd`, returning the root node id.
 fn load_bdd(path: &Path) -> (Bdd, NodeId) {
     let biodivine: BiodivineBdd = load_biodivine_bdd(path);
