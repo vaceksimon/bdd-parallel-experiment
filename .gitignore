@@ -1,6 +1,3 @@
 /target
 .idea
 Cargo.lock
-test-data/big-data
-test-data/**/*.png
-test-data/**/*.tsv

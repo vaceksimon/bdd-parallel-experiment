@@ -8,8 +8,8 @@ fn test_data_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-data")
 }
 
-pub fn parse_big_file_path(size: usize) -> PathBuf {
-    test_data_dir().join(format!("big-data/bdd-10M/{size}.binary.bdd"))
+pub fn parse_file_path(size: usize) -> PathBuf {
+    test_data_dir().join(format!("{size}.binary.bdd"))
 }
 
 /// Return test files whose encoded size is at most `max_nodes`.
