@@ -78,7 +78,6 @@ mod tests {
                     .map(|(a, b)| (a.0.into(), b.0.into()))
                     .collect();
 
-                // Ideally, I would check the exact tasks, but the parallel apply generates random node ids - perhaps choose deterministic ID generation strategy
                 assert_eq!(
                     expected_results.len(),
                     task_set.len(),

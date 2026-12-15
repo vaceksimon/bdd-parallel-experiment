@@ -57,7 +57,7 @@ impl Bdd {
                                 continue;
                             }
 
-                            let a = self.nodes.get(&a_id).unwrap(); // TODO Add a function to retrieve nodes and avoid direct `nodes` access
+                            let a = self.nodes.get(&a_id).unwrap();
                             let b = self.nodes.get(&b_id).unwrap();
                             let v = min(a.variable, b.variable);
 
